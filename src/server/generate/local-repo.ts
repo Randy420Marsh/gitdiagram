@@ -6,9 +6,11 @@
 // read files from disk.
 import { execFile } from "node:child_process";
 import {
+  lstat,
   mkdir,
   readdir,
   readFile,
+  realpath,
   rename,
   stat,
   writeFile,
@@ -442,6 +444,37 @@ async function currentBranch(folder: string): Promise<string> {
   }
 }
 
+/**
+ * The real path of a file in the folder, or null when it is missing or a link
+ * leads out of the folder. A downloaded project can hold a link to any file on
+ * this machine (an SSH key, say), and what is read here goes to the model.
+ */
+async function realPathInside(
+  root: string,
+  file: string,
+): Promise<string | null> {
+  try {
+    const [realRoot, realFile] = await Promise.all([
+      realpath(/*turbopackIgnore: true*/ root),
+      realpath(
+        /*turbopackIgnore: true*/ path.join(
+          /*turbopackIgnore: true*/ root,
+          file,
+        ),
+      ),
+    ]);
+    const relative = path.relative(realRoot, realFile);
+    const outside =
+      !relative ||
+      relative === ".." ||
+      relative.startsWith(`..${path.sep}`) ||
+      path.isAbsolute(relative); // another drive on Windows
+    return outside ? null : realFile;
+  } catch {
+    return null;
+  }
+}
+
 async function readReadme(folder: string): Promise<string> {
   let names: string[];
   try {
@@ -452,7 +485,10 @@ async function readReadme(folder: string): Promise<string> {
   for (const wanted of README_NAMES) {
     const name = names.find((candidate) => candidate.toLowerCase() === wanted);
     if (!name) continue;
-    const bytes = await readFile(path.join(folder, name));
+    const file = await realPathInside(folder, name);
+    if (!file || !(await stat(/*turbopackIgnore: true*/ file)).isFile())
+      continue;
+    const bytes = await readFile(/*turbopackIgnore: true*/ file);
     return bytes.subarray(0, MAX_README_BYTES).toString("utf8");
   }
   return "";
@@ -492,12 +528,16 @@ export async function getLocalRepositoryData(
     kept.map(async (file) => {
       try {
         // user folders, not project files: keep them out of the build's file trace
-        const info = await stat(
+        let info = await lstat(
           /*turbopackIgnore: true*/ path.join(
             /*turbopackIgnore: true*/ folder,
             file,
           ),
         );
+        if (info.isSymbolicLink()) {
+          const target = await realPathInside(folder, file);
+          if (target) info = await stat(/*turbopackIgnore: true*/ target);
+        }
         if (info.isFile()) sourceBlobs.set(file, { sha: "", size: info.size });
         else pathTypes.delete(file);
       } catch {
@@ -542,12 +582,12 @@ export async function readLocalSource(
   file: string,
   maxBytes: number,
 ): Promise<string | null> {
-  const full = path.resolve(root, file);
-  if (!full.startsWith(path.resolve(root) + path.sep)) return null;
+  const full = await realPathInside(root, file);
+  if (!full) return null;
   try {
-    const info = await stat(full);
+    const info = await stat(/*turbopackIgnore: true*/ full);
     if (!info.isFile() || info.size > maxBytes) return null;
-    const bytes = await readFile(full);
+    const bytes = await readFile(/*turbopackIgnore: true*/ full);
     if (bytes.includes(0)) return null;
     return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   } catch {

@@ -1,4 +1,11 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { execFileSync } from "node:child_process";
 import { homedir, tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -163,4 +170,38 @@ describe("local repositories", () => {
       await readLocalSource(path.join(demo, "src"), "../README.md", 1000),
     ).toBeNull();
   });
+
+  // Windows needs a privilege to make links
+  it.skipIf(process.platform === "win32")(
+    "never follow a link out of the folder",
+    async () => {
+      const secret = path.join(outside, "id_secret.ts");
+      writeFileSync(secret, "TOP SECRET");
+      const linked = path.join(root, "linked");
+      mkdirSync(path.join(linked, "docs"), { recursive: true });
+      writeFileSync(path.join(linked, "docs/guide.md"), "# Guide\n");
+      writeFileSync(path.join(linked, "main.ts"), "export {};\n");
+      symlinkSync(secret, path.join(linked, "README.md"));
+      symlinkSync(secret, path.join(linked, "leak.ts"));
+      symlinkSync(outside, path.join(linked, "dir"));
+      symlinkSync("docs/guide.md", path.join(linked, "README.txt"));
+      symlinkSync("main.ts", path.join(linked, "alias.ts"));
+      execFileSync("git", ["init", "-q", linked]);
+
+      const data = await getLocalRepositoryData("linked");
+      expect(data.fileTree).not.toContain("leak.ts");
+      expect(data.sourceBlobs?.has("leak.ts")).toBe(false);
+      // the next readme is used instead; links inside the folder still work
+      expect(data.readme).toBe("# Guide\n");
+      expect(data.sourceBlobs?.get("alias.ts")?.size).toBe(11);
+      expect(await readLocalSource(linked, "leak.ts", 1000)).toBeNull();
+      expect(
+        await readLocalSource(linked, "dir/id_secret.ts", 1000),
+      ).toBeNull();
+      expect(await readLocalSource(linked, "alias.ts", 1000)).toBe(
+        "export {};\n",
+      );
+      rmSync(linked, { recursive: true });
+    },
+  );
 });

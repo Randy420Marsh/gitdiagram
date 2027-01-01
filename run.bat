@@ -13,7 +13,8 @@ rem   run.bat --rebuild      ...production build again, then next start
 rem   run.bat --port 3100    ...another port (any mode)
 rem   run.bat --lan          ...also serve to the network; folder browsing and
 rem                             model settings are then off (they could read
-rem                             the disk for anyone on the network)
+rem                             the disk for anyone on the network), and so are
+rem                             new diagrams when the model is a hosted API
 rem   run.bat --setup-only   ...do the setup steps and exit (no launch)
 
 set "BUN_VERSION=1.3.14"
@@ -57,15 +58,25 @@ goto :args
 :args_done
 
 rem ===== bun: the project's package manager and runtime
-where bun >nul 2>nul
+rem (this exact version: newer ones refuse the lock file). Another bun on this
+rem machine is left alone; the pinned one then goes into .bun\ here.
+call :bun_check
+if not errorlevel 1 goto :bun_ok
+set "PATH=%CD%\.bun\node_modules\.bin;%PATH%"
+call :bun_check
 if not errorlevel 1 goto :bun_ok
 where npm >nul 2>nul
 if errorlevel 1 (
-    echo [ERROR] Neither bun nor npm found. Install Node.js 22+ or bun: https://bun.sh
+    echo [ERROR] bun %BUN_VERSION% is needed, and npm to install it was not found. Install Node.js 22+ or that bun version: https://bun.sh
     exit /b 1
 )
-echo [Setup] Installing bun %BUN_VERSION% with npm...
-call npm install -g bun@%BUN_VERSION% || exit /b 1
+echo [Setup] Installing bun %BUN_VERSION% into .bun\ with npm...
+call npm install --prefix .bun --no-save --no-audit --no-fund bun@%BUN_VERSION% || exit /b 1
+call :bun_check
+if errorlevel 1 (
+    echo [ERROR] bun %BUN_VERSION% could not be installed.
+    exit /b 1
+)
 :bun_ok
 
 rem ===== Dependencies: install only on first run or when bun.lock changes.
@@ -122,3 +133,10 @@ call bun run --bun next build || exit /b 1
 echo [Start] http://localhost:%PORT% ^(production build, listening on %HOST%; run.bat --rebuild after code changes^)
 call bun run --bun next start --hostname %HOST% --port %PORT%
 exit /b %errorlevel%
+
+rem 0 when the bun on PATH is the pinned version
+:bun_check
+set "BUN_FOUND="
+for /f "delims=" %%v in ('bun --version 2^>nul') do set "BUN_FOUND=%%v"
+if "%BUN_FOUND%"=="%BUN_VERSION%" exit /b 0
+exit /b 1

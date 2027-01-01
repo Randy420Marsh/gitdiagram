@@ -75,5 +75,8 @@ venv
 # local explainer video artifacts (development)
 .video-cache/
 
+# the bun version the local launchers install
+/.bun/
+
 # local mode's diagrams and secret (GITDIAGRAM_LOCAL=1, LOCAL.md)
 /.local-data/

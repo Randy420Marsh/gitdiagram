@@ -20,7 +20,8 @@ repositories, credits and GitHub star count are removed.
    ./run.sh                # Linux, macOS, Git Bash
    ```
 
-   The first run installs bun (the version the project pins, 1.3.14), the dependencies and
+   The first run installs bun (the version the project pins, 1.3.14; into `.bun/` here, so another bun
+   on your machine stays as it is), the dependencies and
    `.env.local` (copied from `.env.local.example`). Later runs skip that and start at once.
 3. Open <http://localhost:3000> and type a folder path (`C:\Projects\app`, `/home/me/app`), a
    GitHub URL or `owner/repo`, or press **Browse** to pick a folder.
@@ -104,6 +105,7 @@ GitDiagram talks to the endpoint through the OpenAI **Responses API** (`/v1/resp
 | `LOCAL_LLM_REASONING_EFFORT` | `app` | `app`: per stage, mapped to the model's levels; a level name: that level always; `default`: none |
 | `LOCAL_LLM_TIMEOUT_MS` | `600000` | how long one model request may take |
 | `LOCAL_LLM_MAX_RETRIES` | `3` | retries (with backoff, honoring `Retry-After`) when the endpoint answers 429/5xx before any output; free OpenRouter models are rate-limited in bursts |
+| `GITDIAGRAM_LAN_GENERATE` | — | `1`: let others on the network generate with your hosted model key under `--lan` |
 | `LOCAL_REPO_ROOTS` | — | folders whose sub-folders are listed on the home page (`;` between several on Windows, `:` on Linux) |
 | `LOCAL_DATA_DIR` | `.local-data` | where diagrams, settings, the folder list and the per-install secret are kept |
 
@@ -117,7 +119,12 @@ requests go, so they answer only the browser on this machine:
   stops a web page from reaching them through DNS rebinding, and changes must come from the app's
   own pages (same origin);
 - `--lan` serves the app to the network for viewing and generating, and turns these three off
-  (`GITDIAGRAM_LAN=1`), because a forged Host header could otherwise pass.
+  (`GITDIAGRAM_LAN=1`), because a forged Host header could otherwise pass. With a hosted model API
+  such as OpenRouter, generating is off too, since anyone on the network would spend your key;
+  `GITDIAGRAM_LAN_GENERATE=1` in `.env.local` allows it.
+
+Links inside a folder are followed only to files in that same folder. A downloaded project cannot
+use one to send another file on this machine to the model.
 
 Keys saved in the Model dialog stay in `.local-data/llm-settings.json` and are never sent to the
 browser.
