@@ -528,8 +528,12 @@ export async function getLocalRepositoryData(
     kept.map(async (file) => {
       try {
         // user folders, not project files: keep them out of the build's file trace
-        const full = path.join(/*turbopackIgnore: true*/ folder, file);
-        let info = await lstat(/*turbopackIgnore: true*/ full);
+        let info = await lstat(
+          /*turbopackIgnore: true*/ path.join(
+            /*turbopackIgnore: true*/ folder,
+            file,
+          ),
+        );
         if (info.isSymbolicLink()) {
           const target = await realPathInside(folder, file);
           if (target) info = await stat(/*turbopackIgnore: true*/ target);
@@ -581,9 +585,9 @@ export async function readLocalSource(
   const full = await realPathInside(root, file);
   if (!full) return null;
   try {
-    const info = await stat(full);
+    const info = await stat(/*turbopackIgnore: true*/ full);
     if (!info.isFile() || info.size > maxBytes) return null;
-    const bytes = await readFile(full);
+    const bytes = await readFile(/*turbopackIgnore: true*/ full);
     if (bytes.includes(0)) return null;
     return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   } catch {
