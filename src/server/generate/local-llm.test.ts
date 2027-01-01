@@ -15,6 +15,7 @@ import {
   describeLocalApiKey,
   getLocalApiKey,
   getLocalBaseUrl,
+  lanGenerationRefusal,
   nearestEffort,
   resolveLocalReasoningEffort,
   writeLocalLlmSettings,
@@ -118,5 +119,27 @@ describe("local reasoning effort", () => {
   it("can be pinned or left to the server", async () => {
     vi.stubEnv("LOCAL_LLM_REASONING_EFFORT", "default");
     expect(await resolveLocalReasoningEffort("medium")).toBeUndefined();
+  });
+});
+
+describe("lanGenerationRefusal", () => {
+  it("protects a hosted key while the server is shared", () => {
+    vi.stubEnv("GITDIAGRAM_LOCAL", "1");
+    vi.stubEnv("LOCAL_LLM_BASE_URL", "https://openrouter.ai/api/v1");
+    expect(lanGenerationRefusal("local")).toBeNull();
+    vi.stubEnv("GITDIAGRAM_LAN", "1");
+    expect(lanGenerationRefusal("local")).toContain("--lan");
+    expect(lanGenerationRefusal("local", "sk-caller")).toContain("--lan");
+    expect(lanGenerationRefusal("openai")).toContain("--lan");
+    expect(lanGenerationRefusal("openai", "sk-caller")).toBeNull();
+    vi.stubEnv("GITDIAGRAM_LAN_GENERATE", "1");
+    expect(lanGenerationRefusal("local")).toBeNull();
+  });
+
+  it("leaves your own model server open to the network", () => {
+    vi.stubEnv("GITDIAGRAM_LOCAL", "1");
+    vi.stubEnv("GITDIAGRAM_LAN", "1");
+    vi.stubEnv("LOCAL_LLM_BASE_URL", "http://127.0.0.1:8080/v1");
+    expect(lanGenerationRefusal("local")).toBeNull();
   });
 });

@@ -16,6 +16,7 @@ import {
 } from "~/server/generate/complimentary-gate";
 import { REPOSITORY_TOO_LARGE_ERROR } from "~/server/generate/github";
 import { getRepositoryData } from "~/server/generate/local-repo";
+import { lanGenerationRefusal } from "~/server/generate/local-llm";
 import {
   getModel,
   getProvider,
@@ -94,6 +95,18 @@ export async function POST(request: Request) {
       apiKey: parsed.data.api_key,
       githubPat: parsed.data.github_pat,
     });
+
+    const lanRefusal = lanGenerationRefusal(getProvider(), apiKey);
+    if (lanRefusal) {
+      return jsonResponse(
+        {
+          ok: false,
+          error: lanRefusal,
+          error_code: "LAN_GENERATION_DISABLED",
+        },
+        { status: 403, requestId },
+      );
+    }
 
     const rateLimit = await consumeGenerationInfrastructureRateLimit({
       clientIp: getClientIp(request),

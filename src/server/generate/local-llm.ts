@@ -26,7 +26,7 @@ import {
 } from "node:fs";
 import path from "node:path";
 
-import { getLocalDataDir } from "~/server/storage/config";
+import { getLocalDataDir, isLocalMode } from "~/server/storage/config";
 
 const DEFAULT_BASE_URL = "http://127.0.0.1:8080/v1";
 const DEFAULT_MODEL = "local";
@@ -218,6 +218,25 @@ function isPrivateHost(baseUrl: string): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * With `--lan` anyone on the network can generate. On your own model server
+ * that costs nothing; on a hosted API it spends your key, so it is refused
+ * unless GITDIAGRAM_LAN_GENERATE=1 allows it. Returns the refusal, or null.
+ */
+export function lanGenerationRefusal(
+  provider: string,
+  callerApiKey?: string,
+): string | null {
+  if (!isLocalMode() || readEnvValue("GITDIAGRAM_LAN") !== "1") return null;
+  if (readEnvValue("GITDIAGRAM_LAN_GENERATE") === "1") return null;
+  if (provider === "local") {
+    if (isPrivateHost(getLocalBaseUrl())) return null;
+  } else if (callerApiKey?.trim()) {
+    return null; // the caller's own key pays
+  }
+  return "New diagrams are off while the server is shared on the network (--lan), because they would use this machine's model key. Set GITDIAGRAM_LAN_GENERATE=1 in .env.local to allow them.";
 }
 
 let propsCache: {

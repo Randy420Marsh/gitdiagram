@@ -69,6 +69,21 @@ describe("admitGenerationRequest", () => {
     );
   });
 
+  it("refuses a run on a hosted key while shared on the network", async () => {
+    mocks.resolveRequestCredentials.mockResolvedValue({});
+    vi.stubEnv("GITDIAGRAM_LOCAL", "1");
+    vi.stubEnv("GITDIAGRAM_LAN", "1");
+    vi.stubEnv("AI_PROVIDER", "openrouter");
+    try {
+      const result = await admitGenerationRequest(request());
+      expect(result.admitted).toBe(false);
+      if (!result.admitted) expect(result.response.status).toBe(403);
+      expect(mocks.consumeRateLimit).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("admits a complimentary caller with normalized request context", async () => {
     const result = await admitGenerationRequest(request());
 

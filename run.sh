@@ -9,7 +9,8 @@
 #   ./run.sh --port 3100    -> another port (any mode)
 #   ./run.sh --lan          -> also serve to the network; folder browsing and
 #                              model settings are then off (they could read
-#                              the disk for anyone on the network)
+#                              the disk for anyone on the network), and so are
+#                              new diagrams when the model is a hosted API
 #   ./run.sh --setup-only   -> do the setup steps and exit (no launch)
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -32,16 +33,28 @@ while [ $# -gt 0 ]; do
 done
 
 # bun: the project's package manager and runtime
+# (this exact version: newer ones refuse the lock file). Another bun on this
+# machine is left alone; the pinned one then goes into .bun/ here.
 if ! command -v bun >/dev/null && [ -x "$HOME/.bun/bin/bun" ]; then
     export PATH="$HOME/.bun/bin:$PATH"
 fi
-if ! command -v bun >/dev/null; then
-    echo "[Setup] Installing bun $BUN_VERSION..."
-    case "$(uname -s)" in
-        MINGW*|MSYS*|CYGWIN*) npm install -g "bun@$BUN_VERSION" ;;
-        *) curl -fsSL https://bun.sh/install | bash -s "bun-v$BUN_VERSION"
-           export PATH="$HOME/.bun/bin:$PATH" ;;
-    esac
+if [ "$(bun --version 2>/dev/null)" != "$BUN_VERSION" ]; then
+    export PATH="$PWD/.bun/bin:$PWD/.bun/node_modules/.bin:$PATH"
+    hash -r
+fi
+if [ "$(bun --version 2>/dev/null)" != "$BUN_VERSION" ]; then
+    echo "[Setup] Installing bun $BUN_VERSION into .bun/..."
+    if command -v npm >/dev/null; then
+        npm install --prefix .bun --no-save --no-audit --no-fund "bun@$BUN_VERSION"
+    else
+        # SHELL=: keeps the installer from editing your shell profile
+        curl -fsSL https://bun.sh/install | SHELL=: BUN_INSTALL="$PWD/.bun" bash -s "bun-v$BUN_VERSION"
+    fi
+    hash -r
+    if [ "$(bun --version 2>/dev/null)" != "$BUN_VERSION" ]; then
+        echo "[ERROR] bun $BUN_VERSION could not be installed. Install it yourself: https://bun.sh"
+        exit 1
+    fi
 fi
 
 # Dependencies: install only on first run or when bun.lock changes.
