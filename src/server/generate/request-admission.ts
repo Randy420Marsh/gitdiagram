@@ -9,6 +9,8 @@ import {
   refundGenerationInfrastructureRateLimit,
   refundGenerationRateLimit,
 } from "./rate-limit";
+import { lanGenerationRefusal } from "./local-llm";
+import { getProvider } from "./model-config";
 import { parseGenerateRequest } from "./types";
 import { getClientIp } from "~/server/http/client-ip";
 import { resolveRequestCredentials } from "~/server/http/request-credentials";
@@ -91,6 +93,16 @@ export async function admitGenerationRequest(
       apiKey: parsed.data.api_key,
       githubPat: parsed.data.github_pat,
     });
+  const lanRefusal = lanGenerationRefusal(getProvider(), apiKey);
+  if (lanRefusal) {
+    return {
+      admitted: false,
+      response: jsonError(
+        { error: lanRefusal, errorCode: "LAN_GENERATION_DISABLED" },
+        { status: 403 },
+      ),
+    };
+  }
   const clientIp = getClientIp(request);
   const infrastructureRateLimit =
     await consumeGenerationInfrastructureRateLimit({ clientIp });
